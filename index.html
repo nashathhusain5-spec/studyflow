@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#201653">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml"><title>StudyFlow</title>
+<style>
+:root{--ink:#201653;--purple:#5537c8;--pale:#eeeaff;--bg:#f6f4fc;--muted:#716b82}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);font-family:Arial,sans-serif;color:#211b35}
+header{background:var(--ink);color:white;padding:22px 18px 18px}header h1{margin:0;font-size:27px}header p{margin:6px 0 0;color:#d9d1ff}
+nav{display:flex;gap:7px;padding:10px;background:white;position:sticky;top:0;z-index:2;box-shadow:0 2px 8px #0001}
+nav button{flex:1;padding:11px 4px;border:0;border-radius:12px;background:#eeeaf8;color:var(--ink);font-weight:bold}
+nav button.active{background:var(--purple);color:white}
+main{max-width:720px;margin:auto;padding:16px}.panel,.subject,.review{background:white;border-radius:16px;padding:16px;margin:12px 0;box-shadow:0 2px 9px #211b3510}
+h2{font-size:21px;margin:4px 0 14px}.muted{color:var(--muted);font-size:13px}
+label{display:block;font-weight:bold;margin:12px 0 6px}
+input,textarea{width:100%;padding:13px;border:1px solid #d9d2ed;border-radius:11px;font:inherit;background:white}
+textarea{min-height:75px;resize:vertical}
+button.primary{background:var(--purple);color:white;border:0;border-radius:12px;padding:13px 16px;font-weight:bold;width:100%;margin-top:14px}
+button.secondary{background:#eeeaf8;color:var(--ink);border:0;border-radius:10px;padding:10px;font-weight:bold}
+button.danger{background:#fff0f0;color:#a22;border:0;border-radius:10px;padding:9px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px}.pill{background:var(--pale);color:var(--purple);padding:5px 9px;border-radius:20px;font-size:12px;font-weight:bold}
+.progress{height:8px;background:#eee;border-radius:9px;overflow:hidden}.progress span{display:block;height:100%;background:#36a66a}
+.hidden{display:none!important}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+small{color:var(--muted)}footer{text-align:center;color:var(--muted);font-size:12px;padding:25px}
+</style></head>
+<body>
+<header><h1>🎓 StudyFlow</h1><p>Study • Revise • Remember</p></header>
+<nav>
+<button class="active" data-tab="home">Home</button><button data-tab="add">＋ Add</button><button data-tab="reviews">Reviews</button><button data-tab="progress">Progress</button>
+</nav>
+<main>
+<section id="home">
+<div class="panel"><div class="muted">YOUR STUDY DASHBOARD</div><h2 id="summary">0 subjects</h2><div id="next"></div></div>
+<h2>My Subjects</h2><div id="subjects"></div>
+</section>
+<section id="add" class="hidden">
+<div class="panel"><h2>Add a study topic</h2>
+<label>Subject / lesson name</label><input id="name" placeholder="e.g. Biology – Genetics">
+<label>Book and page range (optional)</label><input id="pages" placeholder="e.g. Biology book, pages 25–42">
+<label>First study date</label><input id="date" type="date">
+<label>Forgotten topics / notes (optional)</label><textarea id="notes" placeholder="Add topics you want to focus on during revision"></textarea>
+<p class="muted">Revision intervals after first study: 1, 2, 4, 7, 15 and 30 days.</p>
+<button class="primary" id="save">Save subject</button></div>
+</section>
+<section id="detail" class="hidden"><div id="detailBody"></div></section>
+<section id="reviews" class="hidden"><h2>Upcoming and due reviews</h2><div id="reviewList"></div></section>
+<section id="progress" class="hidden"><div class="panel"><h2>My Progress</h2><h2 id="completedCount">0 reviews completed</h2><div id="progressList"></div></div>
+<div class="panel"><h2>Backup & restore</h2><p class="muted">Export a backup file regularly. You can import it if you change phones or clear browser data.</p><div class="actions"><button class="secondary" id="export">Export backup</button><button class="secondary" id="importBtn">Import backup</button><input id="importFile" type="file" accept="application/json" class="hidden"></div></div>
+</section>
+<footer>StudyFlow • Your personal study planner<br>Data is saved in this browser on this device.</footer>
+</main>
+<script>
+const KEY='studyflow_v1';
+let data=load();
+function load(){try{return JSON.parse(localStorage.getItem(KEY))||[]}catch(e){return []}}
+function persist(){localStorage.setItem(KEY,JSON.stringify(data));render()}
+function fmt(s){return new Date(s+'T12:00:00').toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'})}
+function addDays(date,n){let d=new Date(date+'T12:00:00');d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)}
+function dueCount(){let today=new Date().toISOString().slice(0,10);return data.reduce((a,s)=>a+s.reviews.filter(r=>!r.done&&r.date<=today).length,0)}
+function show(tab){document.querySelectorAll('main>section').forEach(x=>x.classList.add('hidden'));document.getElementById(tab).classList.remove('hidden');document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));render()}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.tab));
+document.getElementById('date').value=new Date().toISOString().slice(0,10);
+document.getElementById('save').onclick=()=>{
+ let name=document.getElementById('name').value.trim(),date=document.getElementById('date').value;
+ if(!name||!date){alert('Please enter a topic name and first study date.');return}
+ data.push({id:Date.now().toString(),name,pages:document.getElementById('pages').value.trim(),date,notes:document.getElementById('notes').value.trim(),reviews:[1,2,4,7,15,30].map((n,i)=>({date:addDays(date,n),label:'Review '+(i+1),done:false,forgotten:''}))});
+ ['name','pages','notes'].forEach(id=>document.getElementById(id).value='');persist();show('home');
+};
+function openDetail(id){let s=data.find(x=>x.id===id);if(!s)return;document.getElementById('detailBody').innerHTML=`
+<div class="panel"><div class="row"><h2>${esc(s.name)}</h2><button class="danger" onclick="deleteSubject('${s.id}')">Delete</button></div>
+<p class="muted">${esc(s.pages||'Pages not specified')} • First studied: ${fmt(s.date)}</p>
+<h3>Review plan</h3>${s.reviews.map((r,i)=>`<div class="review"><div class="row"><b>${r.label}</b><span class="pill">${r.done?'Completed':fmt(r.date)}</span></div><p class="muted">${r.done?'Finished':`Scheduled: ${fmt(r.date)}`}</p>
+<label>Forgotten parts / topics</label><textarea id="forgot${i}" placeholder="Write what you forgot...">${esc(r.forgotten||'')}</textarea>
+<div class="actions"><button class="secondary" onclick="saveForgot('${s.id}',${i})">Save notes</button><button class="secondary" onclick="toggleDone('${s.id}',${i})">${r.done?'Undo completion':'Mark review done'}</button></div></div>`).join('')}
+<h3>Original notes</h3><p>${esc(s.notes||'No notes added.')}</p></div>`;show('detail')}
+function esc(v){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function saveForgot(id,i){let s=data.find(x=>x.id===id);s.reviews[i].forgotten=document.getElementById('forgot'+i).value;persist();openDetail(id)}
+function toggleDone(id,i){let s=data.find(x=>x.id===id);s.reviews[i].done=!s.reviews[i].done;persist();openDetail(id)}
+function deleteSubject(id){if(confirm('Delete this subject and its revision plan?')){data=data.filter(x=>x.id!==id);persist();show('home')}}
+function render(){
+ document.getElementById('summary').textContent=`${data.length} subject${data.length===1?'':'s'} • ${dueCount()} review${dueCount()===1?'':'s'} due`;
+ let due=[];data.forEach(s=>s.reviews.forEach((r,i)=>{if(!r.done)due.push({s,r,i})}));due.sort((a,b)=>a.r.date.localeCompare(b.r.date));
+ document.getElementById('next').innerHTML=due.length?`<b>Next review:</b> ${esc(due[0].s.name)} — ${fmt(due[0].r.date)}`:'No pending reviews. Add a subject to get started.';
+ document.getElementById('subjects').innerHTML=data.length?data.map(s=>`<div class="subject"><div class="row"><b>${esc(s.name)}</b><span class="pill">${s.reviews.filter(r=>r.done).length}/6 done</span></div><p class="muted">${esc(s.pages||'Pages not specified')}</p><div class="progress"><span style="width:${s.reviews.filter(r=>r.done).length/6*100}%"></span></div><button class="secondary" style="margin-top:12px" onclick="openDetail('${s.id}')">Open subject →</button></div>`).join(''):'<div class="panel muted">No subjects yet. Choose Add to record the first lesson you study.</div>';
+ document.getElementById('reviewList').innerHTML=due.length?due.map(x=>`<div class="review"><div class="row"><b>${esc(x.s.name)}</b><span class="pill">${fmt(x.r.date)}</span></div><p class="muted">${x.r.label} ${x.s.pages?'• '+esc(x.s.pages):''}</p><button class="secondary" onclick="openDetail('${x.s.id}')">Open revision</button></div>`).join(''):'<div class="panel muted">No pending reviews.</div>';
+ let total=data.reduce((a,s)=>a+s.reviews.length,0),completed=data.reduce((a,s)=>a+s.reviews.filter(r=>r.done).length,0);
+ document.getElementById('completedCount').textContent=`${completed} / ${total} reviews completed`;
+ document.getElementById('progressList').innerHTML=data.map(s=>`<p><b>${esc(s.name)}</b> — ${s.reviews.filter(r=>r.done).length}/6</p>`).join('');
+}
+document.getElementById('export').onclick=()=>{let blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='studyflow-backup.json';a.click();URL.revokeObjectURL(a.href)};
+document.getElementById('importBtn').onclick=()=>document.getElementById('importFile').click();
+document.getElementById('importFile').onchange=async e=>{let f=e.target.files[0];if(!f)return;try{let x=JSON.parse(await f.text());if(!Array.isArray(x))throw Error();if(confirm('Replace current StudyFlow data with this backup?')){data=x;persist();alert('Backup restored.')}}catch(err){alert('This backup file is not valid.')}e.target.value=''};
+render();
+</script><script>if ("serviceWorker" in navigator && location.protocol.startsWith("http")) addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));</script>
+</body></html>
